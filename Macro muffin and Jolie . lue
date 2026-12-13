@@ -1,0 +1,678 @@
+local Players = game:GetService("Players")
+local HttpService = game:GetService("HttpService")
+local UserInputService = game:GetService("UserInputService")
+local TweenService = game:GetService("TweenService")
+local RunService = game:GetService("RunService")
+local lp = Players.LocalPlayer
+
+local guiParent = (function()
+	local ok, h = pcall(function() return type(gethui) == "function" and gethui() or nil end)
+	return (ok and h) or lp:WaitForChild("PlayerGui")
+end)()
+
+local old = guiParent:FindFirstChild("MuffinJolieMacroUI") or guiParent:FindFirstChild("MuffinNamoMacroUI")
+if old then pcall(function() old:Destroy() end) end
+
+local gui = Instance.new("ScreenGui")
+gui.Name = "MuffinJolieMacroUI"
+gui.ResetOnSpawn = false
+gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+gui.Parent = guiParent
+
+local SAVE_FILE = "MuffinJolieMacro_v2.json"
+
+-- ใส่ Asset ID รูปที่อัปโหลดขึ้น Roblox แล้วตรงนี้ (เช่น "rbxassetid://1234567890")
+local XMAS_ICONS = {
+	m1 = "", -- หมวกซานต้า / ลูกบอลแดง
+	m2 = "", -- ดาวสีทอง / ถุงเท้า
+	m3 = "", -- กระดิ่งทอง / กระดิ่งโดม
+}
+
+local THEMES = {
+	{ name = "ดำหรู", btn = Color3.fromRGB(24, 25, 29), panel = Color3.fromRGB(16, 17, 22), accent = Color3.fromRGB(245, 232, 185), isXmas = false },
+	{ name = "คริสต์มาส", btn = Color3.fromRGB(22, 58, 36), panel = Color3.fromRGB(15, 34, 24), accent = Color3.fromRGB(255, 92, 92), isXmas = true },
+	{ name = "แดงเข้ม", btn = Color3.fromRGB(42, 18, 22), panel = Color3.fromRGB(24, 13, 16), accent = Color3.fromRGB(255, 110, 110), isXmas = false },
+	{ name = "ฟ้าไซอัน", btn = Color3.fromRGB(16, 30, 42), panel = Color3.fromRGB(12, 20, 29), accent = Color3.fromRGB(115, 215, 255), isXmas = false },
+	{ name = "เขียวมรกต", btn = Color3.fromRGB(16, 36, 28), panel = Color3.fromRGB(12, 24, 19), accent = Color3.fromRGB(115, 235, 165), isXmas = false },
+	{ name = "ม่วงอเมทิสต์", btn = Color3.fromRGB(32, 20, 46), panel = Color3.fromRGB(20, 14, 30), accent = Color3.fromRGB(205, 155, 255), isXmas = false },
+}
+
+local SHAPES = { "capsule", "square", "circle" }
+local SHAPE_LABELS = { capsule = "แคปซูล", square = "สีเหลี่ยม", circle = "วงกลม" }
+local combos = { [1] = { delay = 0.08, items = {} }, [2] = { delay = 0.08, items = {} }, [3] = { delay = 0.08, items = {} } }
+local pos = { m1 = { 0.62, 0, 0.34, 0 }, m2 = { 0.62, 0, 0.50, 0 }, m3 = { 0.20, 0, 0.50, 0 }, cfg = { 0.41, 0, 0.64, 0 } }
+local ed, tok, fov, bTr, pTr, lk, tmOn, tmInt, tmSl, pSc, bSc, thI, bSh, op = 1, 0, 70, 25, 4, true, false, 1.00, 1, 100, 100, 1, "capsule", false
+local cachedThumb = ""
+
+local function save()
+	pcall(function()
+		local e = HttpService:JSONEncode({
+			fov = fov, transparencyPct = bTr, panelTransparencyPct = pTr, locked = lk,
+			timerInterval = tmInt, timerSlot = tmSl, panelScalePct = pSc, buttonScalePct = bSc,
+			themeIdx = thI, buttonShape = bSh, combos = combos, positions = pos
+		})
+		if type(writefile) == "function" then writefile(SAVE_FILE, e) end
+		if type(getgenv) == "function" then getgenv().MuffinJolieMacroSaved = e end
+	end)
+end
+
+local function load()
+	pcall(function()
+		local r = nil
+		if type(isfile) == "function" and type(readfile) == "function" and isfile(SAVE_FILE) then r = readfile(SAVE_FILE) end
+		if (not r or r == "") and type(getgenv) == "function" and type(getgenv().MuffinJolieMacroSaved) == "string" then r = getgenv().MuffinJolieMacroSaved end
+		if not r or r == "" then return end
+		local d = HttpService:JSONDecode(r)
+		if type(d) ~= "table" then return end
+		if type(d.fov) == "number" then fov = math.clamp(math.floor(d.fov + 0.5), 30, 120) end
+		if type(d.transparencyPct) == "number" then bTr = math.clamp(math.floor(d.transparencyPct + 0.5), 0, 95) end
+		if type(d.panelTransparencyPct) == "number" then pTr = math.clamp(math.floor(d.panelTransparencyPct + 0.5), 0, 95) end
+		if type(d.locked) == "boolean" then lk = d.locked end
+		if type(d.timerInterval) == "number" then tmInt = math.clamp(math.floor(d.timerInterval * 100 + 0.5) / 100, 0.10, 10.00) end
+		if type(d.timerSlot) == "number" then tmSl = math.clamp(math.floor(d.timerSlot + 0.5), 1, 3) end
+		if type(d.panelScalePct) == "number" then pSc = math.clamp(math.floor(d.panelScalePct + 0.5), 70, 135) end
+		if type(d.buttonScalePct) == "number" then bSc = math.clamp(math.floor(d.buttonScalePct + 0.5), 65, 150) end
+		if type(d.themeIdx) == "number" then thI = math.clamp(math.floor(d.themeIdx + 0.5), 1, #THEMES) end
+		if type(d.buttonShape) == "string" and SHAPE_LABELS[d.buttonShape] then bSh = d.buttonShape end
+		if type(d.combos) == "table" then
+			for i = 1, 3 do
+				local s = d.combos[tostring(i)] or d.combos[i]
+				if type(s) == "table" then
+					if type(s.delay) == "number" then combos[i].delay = math.clamp(math.floor(s.delay * 100 + 0.5) / 100, 0, 1) end
+					if type(s.items) == "table" then
+						local l = {}
+						for _, v in ipairs(s.items) do if type(v) == "string" and v ~= "" then table.insert(l, v) end end
+						combos[i].items = l
+					end
+				end
+			end
+		end
+		if type(d.positions) == "table" then
+			for k, v in pairs(d.positions) do
+				if pos[k] and type(v) == "table" and #v >= 4 then
+					local sx, ox, sy, oy = tonumber(v[1]), tonumber(v[2]), tonumber(v[3]), tonumber(v[4])
+					if sx and ox and sy and oy and sx >= 0 and sx <= 0.92 and sy >= 0 and sy <= 0.92 then pos[k] = { sx, ox, sy, oy } end
+				end
+			end
+		end
+	end)
+end
+load()
+
+local function setFov(v)
+	fov = math.clamp(v, 30, 120)
+	pcall(function() if workspace.CurrentCamera then workspace.CurrentCamera.FieldOfView = fov end end)
+end
+lp.CharacterAdded:Connect(function() task.defer(function() setFov(fov) end) end)
+workspace:GetPropertyChangedSignal("CurrentCamera"):Connect(function() setFov(fov) end)
+
+local fBtns = {}
+local function th() return THEMES[thI] or THEMES[1] end
+
+local toast = Instance.new("Frame")
+toast.AnchorPoint = Vector2.new(0.5, 0)
+toast.Size = UDim2.new(0, 268, 0, 62)
+toast.Position = UDim2.new(0.5, 0, 0, -76)
+toast.BackgroundColor3 = th().panel
+toast.BackgroundTransparency = 0.06
+toast.BorderSizePixel = 0
+toast.Visible = false
+toast.ZIndex = 30
+toast.Parent = gui
+Instance.new("UICorner", toast).CornerRadius = UDim.new(0, 31)
+
+local tStr = Instance.new("UIStroke", toast)
+tStr.Color = th().accent
+tStr.Transparency = 0.35
+tStr.Thickness = 1.4
+
+local tAv = Instance.new("ImageLabel")
+tAv.Size = UDim2.new(0, 48, 0, 48)
+tAv.Position = UDim2.new(0, 7, 0.5, -24)
+tAv.BackgroundColor3 = Color3.fromRGB(32, 35, 46)
+tAv.BorderSizePixel = 0
+tAv.ZIndex = 31
+tAv.Parent = toast
+Instance.new("UICorner", tAv).CornerRadius = UDim.new(1, 0)
+
+local tTitle = Instance.new("TextLabel")
+tTitle.Size = UDim2.new(1, -66, 0, 20)
+tTitle.Position = UDim2.new(0, 62, 0, 9)
+tTitle.BackgroundTransparency = 1
+tTitle.TextColor3 = Color3.fromRGB(250, 250, 255)
+tTitle.Font = Enum.Font.GothamBold
+tTitle.TextSize = 12
+tTitle.TextXAlignment = Enum.TextXAlignment.Left
+tTitle.TextTruncate = Enum.TextTruncate.AtEnd
+tTitle.ZIndex = 31
+tTitle.Parent = toast
+
+local tSub = Instance.new("TextLabel")
+tSub.Size = UDim2.new(1, -66, 0, 18)
+tSub.Position = UDim2.new(0, 62, 0, 31)
+tSub.BackgroundTransparency = 1
+tSub.TextColor3 = Color3.fromRGB(150, 215, 255)
+tSub.Font = Enum.Font.GothamMedium
+tSub.TextSize = 10
+tSub.TextXAlignment = Enum.TextXAlignment.Left
+tSub.TextTruncate = Enum.TextTruncate.AtEnd
+tSub.ZIndex = 31
+tSub.Parent = toast
+
+local function refreshAvatar(imgObj)
+	if not imgObj then return end
+	if cachedThumb ~= "" then imgObj.Image = cachedThumb end
+	task.spawn(function()
+		local ok, content = pcall(function()
+			return Players:GetUserThumbnailAsync(lp.UserId, Enum.ThumbnailType.HeadShot, Enum.ThumbnailSize.Size150x150)
+		end)
+		if ok and type(content) == "string" and content ~= "" then
+			cachedThumb = content
+			if imgObj.Parent then imgObj.Image = content end
+		end
+	end)
+end
+
+local toastTok = 0
+local function showUseBanner(sl)
+	toastTok += 1
+	local tk = toastTok
+	toast.BackgroundColor3 = th().panel
+	tStr.Color = th().accent
+	refreshAvatar(tAv)
+	tTitle.Text = (lp.DisplayName or lp.Name) .. " • macro " .. tostring(sl)
+	tSub.Text = "@" .. lp.Name .. " (ID: " .. tostring(lp.UserId) .. ")"
+	toast.Visible = true
+	TweenService:Create(toast, TweenInfo.new(0.28, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Position = UDim2.new(0.5, 0, 0, 14) }):Play()
+	task.delay(2.0, function()
+		if tk ~= toastTok then return end
+		local tw = TweenService:Create(toast, TweenInfo.new(0.24, Enum.EasingStyle.Quint, Enum.EasingDirection.In), { Position = UDim2.new(0.5, 0, 0, -76) })
+		tw:Play()
+		tw.Completed:Connect(function() if tk == toastTok then toast.Visible = false end end)
+	end)
+end
+
+local icCache = {}
+local function getTools()
+	local s, l = {}, {}
+	local function add(c)
+		if not c then return end
+		for _, o in ipairs(c:GetChildren()) do
+			if o:IsA("Tool") then
+				if type(o.TextureId) == "string" and o.TextureId ~= "" then icCache[o.Name] = o.TextureId end
+				if not s[o.Name] then s[o.Name] = true table.insert(l, { n = o.Name, i = icCache[o.Name] or "" }) end
+			end
+		end
+	end
+	add(lp.Character)
+	add(lp:FindFirstChildOfClass("Backpack"))
+	table.sort(l, function(a, b) return a.n < b.n end)
+	return l
+end
+
+local function getIcon(n)
+	if icCache[n] and icCache[n] ~= "" then return icCache[n] end
+	for _, c in ipairs({ lp.Character, lp:FindFirstChildOfClass("Backpack") }) do
+		if c then
+			local t = c:FindFirstChild(n)
+			if t and t:IsA("Tool") and type(t.TextureId) == "string" and t.TextureId ~= "" then
+				icCache[n] = t.TextureId
+				return t.TextureId
+			end
+		end
+	end
+	return ""
+end
+
+local function findT(n)
+	for _, c in ipairs({ lp.Character, lp:FindFirstChildOfClass("Backpack") }) do
+		if c then
+			local t = c:FindFirstChild(n)
+			if t and t:IsA("Tool") then return t end
+		end
+	end
+end
+
+local function runC(sl, showUi)
+	if showUi then showUseBanner(sl) end
+	local c = combos[sl]
+	if not c or #c.items == 0 then return end
+	tok += 1
+	local tk = tok
+	task.spawn(function()
+		local ch = lp.Character or lp.CharacterAdded:Wait()
+		if tk ~= tok then return end
+		local h = ch:FindFirstChildOfClass("Humanoid")
+		if not h then return end
+		for i, n in ipairs(c.items) do
+			if tk ~= tok then return end
+			local t = findT(n)
+			if t then
+				if t.Parent ~= h.Parent then
+					pcall(function() h:EquipTool(t) end)
+					task.wait(c.delay > 0 and math.min(0.03, c.delay * 0.3) or 0.015)
+				end
+				pcall(function() t:Activate() end)
+				if c.delay > 0 and i < #c.items then task.wait(c.delay)
+				elseif c.delay == 0 and i < #c.items then task.wait() end
+			end
+		end
+	end)
+end
+
+task.spawn(function()
+	while true do
+		if tmOn then runC(tmSl, false) task.wait(tmInt)
+		else task.wait(0.15) end
+	end
+end)
+
+local function styleBtns()
+	bTr = math.clamp(math.floor(tonumber(bTr) or 0), 0, 95)
+	bSc = math.clamp(math.floor(tonumber(bSc) or 100), 65, 150)
+	local t, bgT, txT, stT, sf = th(), bTr / 100, math.clamp((bTr - 35) / 100, 0, 0.8), math.clamp(0.65 + bTr * 0.003, 0.65, 0.96), bSc / 100
+	for _, e in ipairs(fBtns) do
+		local b = e.b
+		if b and b.Parent then
+			local w, h, r = e.w, e.h, math.floor(e.h / 2)
+			if bSh == "circle" then local d = math.max(e.w, e.h) w, h, r = d, d, d / 2
+			elseif bSh == "square" then r = 8 end
+			local pxW = math.floor(w * sf + 0.5)
+			local pxH = math.floor(h * sf + 0.5)
+			b.Size = UDim2.new(0, pxW, 0, pxH)
+			b.BackgroundColor3 = t.btn
+			b.BackgroundTransparency = bgT
+			local c = b:FindFirstChildOfClass("UICorner")
+			if c then c.CornerRadius = UDim.new(0, math.floor(r * sf + 0.5)) end
+			local s = b:FindFirstChildOfClass("UIStroke")
+			if s then s.Color = t.accent s.Transparency = stT end
+
+			local xIcon = b:FindFirstChild("XmasIcon")
+			local l = b:FindFirstChild("BtnText")
+			local customIcon = (t.isXmas and e.iconKey and XMAS_ICONS[e.iconKey] and XMAS_ICONS[e.iconKey] ~= "") and XMAS_ICONS[e.iconKey] or ""
+
+			if xIcon and xIcon:IsA("ImageLabel") then
+				if customIcon ~= "" then
+					xIcon.Image = customIcon
+					xIcon.ImageTransparency = txT
+					xIcon.Visible = true
+					local icSz = math.max(16, math.min(pxH - 12, 26))
+					xIcon.Size = UDim2.new(0, icSz, 0, icSz)
+					xIcon.Position = UDim2.new(0, 8, 0.5, -math.floor(icSz / 2))
+					if l and l:IsA("TextLabel") then
+						l.Position = UDim2.new(0, 8 + icSz + 4, 0, 2)
+						l.Size = UDim2.new(1, -(14 + icSz + 4), 1, -4)
+						l.TextXAlignment = Enum.TextXAlignment.Left
+					end
+				else
+					xIcon.Visible = false
+					if l and l:IsA("TextLabel") then
+						l.Position = UDim2.new(0, 5, 0, 2)
+						l.Size = UDim2.new(1, -10, 1, -4)
+						l.TextXAlignment = Enum.TextXAlignment.Center
+					end
+				end
+			end
+
+			if l and l:IsA("TextLabel") then
+				l.TextTransparency = txT
+				l.TextSize = math.max(9, math.floor(e.ts * sf + 0.5))
+			end
+		end
+	end
+end
+
+local function mkBtn(par, txt, sz, ps, bg, bd, ts, cr, z, iconKey)
+	z = z or 5
+	bg = bg or Color3.fromRGB(24, 25, 29)
+	local b = Instance.new("TextButton")
+	b.Size, b.Position, b.BackgroundColor3, b.BorderSizePixel, b.Text, b.AutoButtonColor, b.Active, b.ZIndex = sz, ps, bg, 0, "", false, true, z
+	b.Parent = par
+	Instance.new("UICorner", b).CornerRadius = UDim.new(0, cr or 24)
+	local s = Instance.new("UIStroke", b)
+	s.Color, s.Transparency, s.Thickness, s.ApplyStrokeMode = bd or Color3.new(1, 1, 1), 0.72, 1, Enum.ApplyStrokeMode.Border
+
+	if iconKey then
+		local ic = Instance.new("ImageLabel")
+		ic.Name = "XmasIcon"
+		ic.BackgroundTransparency = 1
+		ic.ScaleType = Enum.ScaleType.Fit
+		ic.Visible = false
+		ic.ZIndex = z + 1
+		ic.Parent = b
+	end
+
+	local l = Instance.new("TextLabel")
+	l.Name, l.Size, l.Position, l.BackgroundTransparency, l.TextColor3, l.Font, l.TextSize, l.Text, l.TextWrapped, l.ZIndex = "BtnText", UDim2.new(1, -10, 1, -4), UDim2.new(0, 5, 0, 2), 1, Color3.fromRGB(242, 243, 246), Enum.Font.GothamMedium, ts or 13, txt, true, z + 1
+	l.Parent = b
+	b.MouseButton1Down:Connect(function() b.BackgroundColor3 = Color3.fromRGB(55, 58, 68) end)
+	b.MouseButton1Up:Connect(function() b.BackgroundColor3 = th().btn end)
+	return b, l
+end
+
+local function bindF(b, k, w, h, ts, cb, iconKey)
+	table.insert(fBtns, { b = b, k = k, w = w, h = h, ts = ts, iconKey = iconKey })
+	styleBtns()
+	local ai, sm, sp, dg = nil, Vector2.zero, b.Position, false
+	b.InputBegan:Connect(function(i)
+		if lk then return end
+		if i.UserInputType == Enum.UserInputType.Touch or i.UserInputType == Enum.UserInputType.MouseButton1 then
+			ai, sm, sp, dg = i, Vector2.new(i.Position.X, i.Position.Y), b.Position, false
+		end
+	end)
+	UserInputService.InputChanged:Connect(function(i)
+		if lk or not ai then return end
+		if i == ai or i.UserInputType == Enum.UserInputType.MouseMovement then
+			local d = Vector2.new(i.Position.X, i.Position.Y) - sm
+			if d.Magnitude > 8 then dg = true end
+			if dg then b.Position = UDim2.new(sp.X.Scale, sp.X.Offset + d.X, sp.Y.Scale, sp.Y.Offset + d.Y) end
+		end
+	end)
+	UserInputService.InputEnded:Connect(function(i)
+		if ai and i == ai then
+			ai = nil
+			if dg then local p = b.Position pos[k] = { p.X.Scale, p.X.Offset, p.Y.Scale, p.Y.Offset } save() end
+		end
+	end)
+	b.Activated:Connect(function() if dg then dg = false return end if cb then cb() end end)
+end
+
+local function pKey(k) local a = pos[k] return UDim2.new(a[1], a[2], a[3], a[4]) end
+local btn1 = mkBtn(gui, "macro 1", UDim2.new(0, 148, 0, 50), pKey("m1"), th().btn, nil, 14, 25, 5, "m1")
+local btn2 = mkBtn(gui, "macro 2", UDim2.new(0, 148, 0, 50), pKey("m2"), th().btn, nil, 14, 25, 5, "m2")
+local btn3 = mkBtn(gui, "macro 3", UDim2.new(0, 148, 0, 50), pKey("m3"), th().btn, nil, 14, 25, 5, "m3")
+local btnCfg = mkBtn(gui, "ตั้งค่า", UDim2.new(0, 106, 0, 42), pKey("cfg"), th().btn, Color3.fromRGB(220, 225, 240), 13, 21, 5)
+
+local pnl = Instance.new("Frame")
+pnl.AnchorPoint, pnl.Size, pnl.Position, pnl.BackgroundColor3, pnl.BackgroundTransparency, pnl.BorderSizePixel, pnl.Visible, pnl.ZIndex = Vector2.new(0.5, 0.5), UDim2.new(0, 560, 0, 344), UDim2.new(0.5, 0, 0.5, 0), th().panel, 0.04, 0, false, 10
+pnl.Parent = gui
+local pScale = Instance.new("UIScale", pnl)
+pScale.Scale = 0.01
+Instance.new("UICorner", pnl).CornerRadius = UDim.new(0, 22)
+local pStr = Instance.new("UIStroke", pnl)
+pStr.Color, pStr.Transparency, pStr.Thickness = th().accent, 0.74, 1.2
+
+local hdr = Instance.new("Frame")
+hdr.Size, hdr.BackgroundColor3, hdr.BorderSizePixel, hdr.Active, hdr.ZIndex = UDim2.new(1, 0, 0, 36), th().btn, 0, true, 12
+hdr.Parent = pnl
+Instance.new("UICorner", hdr).CornerRadius = UDim.new(0, 22)
+local hCov = Instance.new("Frame")
+hCov.Size, hCov.Position, hCov.BackgroundColor3, hCov.BorderSizePixel, hCov.ZIndex = UDim2.new(1, 0, 0, 14), UDim2.new(0, 0, 1, -14), th().btn, 0, 12
+hCov.Parent = hdr
+local wLbl = Instance.new("TextLabel")
+wLbl.Size, wLbl.Position, wLbl.BackgroundTransparency, wLbl.Text, wLbl.TextColor3, wLbl.Font, wLbl.TextSize, wLbl.TextXAlignment, wLbl.TextTruncate, wLbl.ZIndex = UDim2.new(1, -168, 1, 0), UDim2.new(0, 14, 0, 0), 1, "Welcome to receive the macro of Muffin and Jolie", Color3.fromRGB(245, 232, 185), Enum.Font.GothamBold, 12, Enum.TextXAlignment.Left, Enum.TextTruncate.AtEnd, 13
+wLbl.Parent = hdr
+
+local sMin = mkBtn(hdr, "ย่อ -", UDim2.new(0, 44, 0, 24), UDim2.new(1, -154, 0, 6), Color3.fromRGB(34, 37, 48), Color3.fromRGB(170, 180, 200), 10, 9, 14)
+local sLbl = Instance.new("TextLabel")
+sLbl.Size, sLbl.Position, sLbl.BackgroundTransparency, sLbl.TextColor3, sLbl.Font, sLbl.TextSize, sLbl.ZIndex = UDim2.new(0, 38, 0, 24), UDim2.new(1, -108, 0, 6), 1, Color3.fromRGB(215, 220, 235), Enum.Font.GothamBold, 10, 14
+sLbl.Parent = hdr
+local sPls = mkBtn(hdr, "ขยาย +", UDim2.new(0, 46, 0, 24), UDim2.new(1, -68, 0, 6), Color3.fromRGB(34, 37, 48), Color3.fromRGB(170, 180, 200), 10, 9, 14)
+local clsB = mkBtn(hdr, "✕", UDim2.new(0, 24, 0, 24), UDim2.new(1, -28, 0, 6), Color3.fromRGB(64, 24, 28), Color3.fromRGB(235, 95, 95), 11, 9, 14)
+
+do
+	local pi, sm, sp = nil, Vector2.zero, pnl.Position
+	hdr.InputBegan:Connect(function(i)
+		if i.UserInputType == Enum.UserInputType.Touch or i.UserInputType == Enum.UserInputType.MouseButton1 then
+			pi, sm, sp = i, Vector2.new(i.Position.X, i.Position.Y), pnl.Position
+		end
+	end)
+	UserInputService.InputChanged:Connect(function(i)
+		if pi and (i == pi or i.UserInputType == Enum.UserInputType.MouseMovement) then
+			local d = Vector2.new(i.Position.X, i.Position.Y) - sm
+			pnl.Position = UDim2.new(sp.X.Scale, sp.X.Offset + d.X, sp.Y.Scale, sp.Y.Offset + d.Y)
+		end
+	end)
+	UserInputService.InputEnded:Connect(function(i) if pi and i == pi then pi = nil end end)
+end
+
+local function stylePnl()
+	pTr = math.clamp(math.floor(tonumber(pTr) or 0), 0, 95)
+	local t, pt = th(), pTr / 100
+	pnl.BackgroundColor3, pnl.BackgroundTransparency = t.panel, pt
+	hdr.BackgroundColor3, hdr.BackgroundTransparency = t.btn, math.clamp(pt * 0.9, 0, 0.95)
+	hCov.BackgroundColor3, hCov.BackgroundTransparency = t.btn, math.clamp(pt * 0.9, 0, 0.95)
+	pStr.Color, pStr.Transparency = t.accent, math.clamp(0.55 + pt * 0.4, 0.55, 0.96)
+end
+
+local scTw, busy = nil, false
+local function setPSc(p, inst)
+	pSc = math.clamp(math.floor(tonumber(p) or 100), 70, 135)
+	sLbl.Text = tostring(pSc) .. "%"
+	local tg = pSc / 100
+	if scTw then pcall(function() scTw:Cancel() end) end
+	if inst or not op then if op then pScale.Scale = tg end
+	else scTw = TweenService:Create(pScale, TweenInfo.new(0.22, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), { Scale = tg }) scTw:Play() end
+end
+
+local function setOpen(st)
+	if busy or op == st then return end
+	busy, op = true, st
+	if scTw then pcall(function() scTw:Cancel() end) end
+	local ts, tp = pSc / 100, pTr / 100
+	if st then
+		pScale.Scale = 0.78
+		pnl.BackgroundTransparency = math.clamp(tp + 0.3, 0, 0.98)
+		pnl.Visible = true
+		local t1 = TweenService:Create(pScale, TweenInfo.new(0.36, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = ts })
+		local t2 = TweenService:Create(pnl, TweenInfo.new(0.24, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), { BackgroundTransparency = tp })
+		t1:Play() t2:Play()
+		t1.Completed:Connect(function() busy = false end)
+	else
+		local t1 = TweenService:Create(pScale, TweenInfo.new(0.22, Enum.EasingStyle.Quint, Enum.EasingDirection.In), { Scale = 0.78 })
+		local t2 = TweenService:Create(pnl, TweenInfo.new(0.20, Enum.EasingStyle.Quint, Enum.EasingDirection.In), { BackgroundTransparency = 0.85 })
+		t1:Play() t2:Play()
+		t1.Completed:Connect(function() if not op then pnl.Visible = false end busy = false end)
+	end
+end
+
+local function pBtn(t, sz, ps, bg, bd) return mkBtn(pnl, t, sz, ps, bg or Color3.fromRGB(28, 30, 37), bd or Color3.fromRGB(210, 215, 230), 10, 10, 12) end
+local tb1 = pBtn("macro 1", UDim2.new(0, 62, 0, 24), UDim2.new(0, 10, 0, 40), nil, Color3.fromRGB(235, 95, 95))
+local tb2 = pBtn("macro 2", UDim2.new(0, 62, 0, 24), UDim2.new(0, 76, 0, 40), nil, Color3.fromRGB(95, 170, 255))
+local tb3 = pBtn("macro 3", UDim2.new(0, 62, 0, 24), UDim2.new(0, 142, 0, 40), nil, Color3.fromRGB(95, 225, 150))
+local refB = pBtn("รีเฟรช", UDim2.new(0, 62, 0, 24), UDim2.new(0, 208, 0, 40), Color3.fromRGB(34, 36, 45))
+local lkB, lkT = pBtn("ล็อกปุ่ม: เปิด", UDim2.new(0, 128, 0, 24), UDim2.new(0, 10, 0, 68), nil, Color3.fromRGB(235, 200, 120))
+local shB, shT = pBtn("ทรง: แคปซูล", UDim2.new(0, 128, 0, 24), UDim2.new(0, 142, 0, 68), nil, Color3.fromRGB(165, 225, 255))
+
+local tmB, tmT = pBtn("เวลา: ปิด", UDim2.new(0, 82, 0, 24), UDim2.new(0, 10, 0, 96), nil, Color3.fromRGB(255, 185, 90))
+local tmM = pBtn("-0.1s", UDim2.new(0, 40, 0, 24), UDim2.new(0, 96, 0, 96))
+local tmL = Instance.new("TextLabel")
+tmL.Size, tmL.Position, tmL.BackgroundTransparency, tmL.TextColor3, tmL.Font, tmL.TextSize, tmL.ZIndex = UDim2.new(0, 44, 0, 24), UDim2.new(0, 140, 0, 96), 1, Color3.fromRGB(255, 195, 105), Enum.Font.GothamBold, 10, 12
+tmL.Parent = pnl
+local tmP = pBtn("+0.1s", UDim2.new(0, 40, 0, 24), UDim2.new(0, 188, 0, 96))
+local tmS, tmST = pBtn("M1", UDim2.new(0, 38, 0, 24), UDim2.new(0, 232, 0, 96), Color3.fromRGB(34, 36, 46), Color3.fromRGB(130, 225, 255))
+
+local dlM = pBtn("-0.01s", UDim2.new(0, 50, 0, 24), UDim2.new(0, 10, 0, 124))
+local dlL = Instance.new("TextLabel")
+dlL.Size, dlL.Position, dlL.BackgroundTransparency, dlL.TextColor3, dlL.Font, dlL.TextSize, dlL.ZIndex = UDim2.new(0, 62, 0, 24), UDim2.new(0, 62, 0, 124), 1, Color3.fromRGB(130, 225, 255), Enum.Font.GothamBold, 10, 12
+dlL.Parent = pnl
+local dlP = pBtn("+0.01s", UDim2.new(0, 50, 0, 24), UDim2.new(0, 126, 0, 124))
+local dlZ = pBtn("0s", UDim2.new(0, 38, 0, 24), UDim2.new(0, 180, 0, 124), Color3.fromRGB(24, 50, 36), Color3.fromRGB(95, 225, 150))
+local clrB = pBtn("ล้าง", UDim2.new(0, 48, 0, 24), UDim2.new(0, 222, 0, 124), Color3.fromRGB(52, 22, 26), Color3.fromRGB(235, 95, 95))
+
+local bsM = pBtn("หด -", UDim2.new(0, 46, 0, 24), UDim2.new(0, 10, 0, 152))
+local bsL = Instance.new("TextLabel")
+bsL.Size, bsL.Position, bsL.BackgroundTransparency, bsL.TextColor3, bsL.Font, bsL.TextSize, bsL.ZIndex = UDim2.new(0, 86, 0, 24), UDim2.new(0, 58, 0, 152), 1, Color3.fromRGB(150, 235, 200), Enum.Font.GothamBold, 10, 12
+bsL.Parent = pnl
+local bsP = pBtn("ขยาย +", UDim2.new(0, 52, 0, 24), UDim2.new(0, 146, 0, 152))
+local thB, thT = pBtn("สี: ดำหรู", UDim2.new(0, 68, 0, 24), UDim2.new(0, 202, 0, 152), Color3.fromRGB(36, 30, 52), Color3.fromRGB(245, 232, 185))
+
+local trB, trT = pBtn("ใสปุ่ม: 25%", UDim2.new(0, 88, 0, 24), UDim2.new(0, 10, 0, 180), nil, Color3.fromRGB(205, 180, 255))
+local ptB, ptT = pBtn("ใสจอ: 4%", UDim2.new(0, 86, 0, 24), UDim2.new(0, 102, 0, 180), nil, Color3.fromRGB(185, 145, 255))
+local fvB, fvT = pBtn("FOV: 70", UDim2.new(0, 74, 0, 24), UDim2.new(0, 192, 0, 180), Color3.fromRGB(28, 34, 48), Color3.fromRGB(255, 215, 115))
+
+local prof = Instance.new("Frame")
+prof.Size, prof.Position, prof.BackgroundColor3, prof.BorderSizePixel, prof.ZIndex = UDim2.new(0, 260, 0, 76), UDim2.new(0, 10, 1, -86), Color3.fromRGB(23, 25, 33), 0, 12
+prof.Parent = pnl
+Instance.new("UICorner", prof).CornerRadius = UDim.new(0, 14)
+local pSt = Instance.new("UIStroke", prof)
+pSt.Color, pSt.Transparency = Color3.fromRGB(245, 232, 185), 0.72
+
+local av = Instance.new("ImageLabel")
+av.Size, av.Position, av.BackgroundColor3, av.BorderSizePixel, av.ZIndex = UDim2.new(0, 58, 0, 58), UDim2.new(0, 9, 0.5, -29), Color3.fromRGB(32, 35, 46), 0, 13
+av.Parent = prof
+Instance.new("UICorner", av).CornerRadius = UDim.new(1, 0)
+
+local dn = Instance.new("TextLabel")
+dn.Size, dn.Position, dn.BackgroundTransparency, dn.Text, dn.TextColor3, dn.Font, dn.TextSize, dn.TextXAlignment, dn.TextTruncate, dn.ZIndex = UDim2.new(1, -80, 0, 20), UDim2.new(0, 76, 0, 10), 1, lp.DisplayName or lp.Name, Color3.fromRGB(250, 250, 255), Enum.Font.GothamBold, 13, Enum.TextXAlignment.Left, Enum.TextTruncate.AtEnd, 13
+dn.Parent = prof
+
+local un = Instance.new("TextLabel")
+un.Size, un.Position, un.BackgroundTransparency, un.Text, un.TextColor3, un.Font, un.TextSize, un.TextXAlignment, un.TextTruncate, un.ZIndex = UDim2.new(1, -80, 0, 18), UDim2.new(0, 76, 0, 31), 1, "@" .. lp.Name, Color3.fromRGB(150, 215, 255), Enum.Font.GothamMedium, 11, Enum.TextXAlignment.Left, Enum.TextTruncate.AtEnd, 13
+un.Parent = prof
+
+local ui = Instance.new("TextLabel")
+ui.Size, ui.Position, ui.BackgroundTransparency, ui.Text, ui.TextColor3, ui.Font, ui.TextSize, ui.TextXAlignment, ui.ZIndex = UDim2.new(1, -80, 0, 16), UDim2.new(0, 76, 0, 50), 1, "ID: " .. tostring(lp.UserId), Color3.fromRGB(165, 170, 185), Enum.Font.Gotham, 10, Enum.TextXAlignment.Left, 13
+ui.Parent = prof
+
+refreshAvatar(av)
+refreshAvatar(tAv)
+
+local selH = Instance.new("TextLabel")
+selH.Size, selH.Position, selH.BackgroundTransparency, selH.TextColor3, selH.Font, selH.TextSize, selH.TextXAlignment, selH.ZIndex = UDim2.new(0, 272, 0, 18), UDim2.new(0, 278, 0, 40), 1, Color3.fromRGB(220, 225, 240), Enum.Font.GothamBold, 10, Enum.TextXAlignment.Left, 12
+selH.Parent = pnl
+
+local function mkScr(sz, ps, pb)
+	local s = Instance.new("ScrollingFrame")
+	s.Size, s.Position, s.BackgroundColor3, s.BorderSizePixel, s.ScrollBarThickness, s.ScrollingEnabled, s.ScrollingDirection, s.ElasticBehavior, s.AutomaticCanvasSize, s.CanvasSize, s.Active, s.ZIndex = sz, ps, Color3.fromRGB(22, 24, 32), 0, 4, true, Enum.ScrollingDirection.Y, Enum.ElasticBehavior.WhenScrollable, Enum.AutomaticSize.Y, UDim2.new(0, 0, 0, 0), true, 12
+	s.Parent = pnl
+	Instance.new("UICorner", s).CornerRadius = UDim.new(0, 12)
+	local pd = Instance.new("UIPadding", s)
+	pd.PaddingTop, pd.PaddingBottom, pd.PaddingLeft, pd.PaddingRight = UDim.new(0, 4), UDim.new(0, pb), UDim.new(0, 4), UDim.new(0, 4)
+	local ly = Instance.new("UIListLayout", s)
+	ly.Padding, ly.SortOrder = UDim.new(0, 4), Enum.SortOrder.LayoutOrder
+	return s
+end
+
+local selS = mkScr(UDim2.new(0, 272, 0, 114), UDim2.new(0, 278, 0, 60), 8)
+local bagH = Instance.new("TextLabel")
+bagH.Size, bagH.Position, bagH.BackgroundTransparency, bagH.TextColor3, bagH.Font, bagH.TextSize, bagH.TextXAlignment, bagH.ZIndex = UDim2.new(0, 272, 0, 18), UDim2.new(0, 278, 0, 178), 1, Color3.fromRGB(165, 225, 190), Enum.Font.GothamBold, 10, Enum.TextXAlignment.Left, 12
+bagH.Parent = pnl
+local bagS = mkScr(UDim2.new(0, 272, 0, 136), UDim2.new(0, 278, 0, 198), 12)
+
+local function addThumb(par, ic, sz, ps, z)
+	local bx = Instance.new("Frame")
+	bx.Size, bx.Position, bx.BackgroundColor3, bx.BorderSizePixel, bx.ZIndex = UDim2.new(0, sz, 0, sz), ps, Color3.fromRGB(18, 20, 28), 0, z
+	bx.Parent = par
+	Instance.new("UICorner", bx).CornerRadius = UDim.new(0, 6)
+	if ic and ic ~= "" then
+		local im = Instance.new("ImageLabel")
+		im.Size, im.Position, im.BackgroundTransparency, im.Image, im.ScaleType, im.ZIndex = UDim2.new(1, -2, 1, -2), UDim2.new(0, 1, 0, 1), 1, ic, Enum.ScaleType.Fit, z + 1
+		im.Parent = bx
+	else
+		local fb = Instance.new("TextLabel")
+		fb.Size, fb.BackgroundTransparency, fb.Text, fb.TextColor3, fb.Font, fb.TextSize, fb.ZIndex = UDim2.new(1, 0, 1, 0), 1, "⚔", Color3.fromRGB(180, 190, 215), Enum.Font.GothamBold, 12, z + 1
+		fb.Parent = bx
+	end
+end
+
+local upd
+local function rebSel()
+	for _, c in ipairs(selS:GetChildren()) do if c:IsA("Frame") or c:IsA("TextLabel") then c:Destroy() end end
+	local it = combos[ed].items
+	if #it == 0 then
+		local e = Instance.new("TextLabel")
+		e.Size, e.BackgroundTransparency, e.TextColor3, e.Font, e.TextSize, e.Text, e.ZIndex = UDim2.new(1, -8, 0, 28), 1, Color3.fromRGB(165, 170, 185), Enum.Font.Gotham, 11, "macro " .. tostring(ed) .. " ยังไม่ได้เลือกของ", 13
+		e.Parent = selS
+	else
+		for i, nm in ipairs(it) do
+			local r = Instance.new("Frame")
+			r.LayoutOrder, r.Size, r.BackgroundColor3, r.BorderSizePixel, r.ZIndex = i, UDim2.new(1, -8, 0, 30), Color3.fromRGB(32, 35, 45), 0, 13
+			r.Parent = selS
+			Instance.new("UICorner", r).CornerRadius = UDim.new(0, 8)
+			addThumb(r, getIcon(nm), 24, UDim2.new(0, 4, 0.5, -12), 14)
+			local nl = Instance.new("TextLabel")
+			nl.Size, nl.Position, nl.BackgroundTransparency, nl.TextColor3, nl.Font, nl.TextSize, nl.TextXAlignment, nl.TextTruncate, nl.Text, nl.ZIndex = UDim2.new(1, -78, 1, 0), UDim2.new(0, 34, 0, 0), 1, Color3.fromRGB(245, 246, 250), Enum.Font.GothamMedium, 11, Enum.TextXAlignment.Left, Enum.TextTruncate.AtEnd, tostring(i) .. ". " .. nm, 14
+			nl.Parent = r
+			local db = mkBtn(r, "ลบ", UDim2.new(0, 38, 0, 22), UDim2.new(1, -42, 0.5, -11), Color3.fromRGB(68, 24, 28), Color3.fromRGB(240, 100, 100), 10, 6, 14)
+			db.Activated:Connect(function() table.remove(combos[ed].items, i) save() upd() end)
+		end
+	end
+end
+
+local function rebBag()
+	for _, c in ipairs(bagS:GetChildren()) do if c:IsA("TextButton") then c:Destroy() end end
+	local ts = getTools()
+	bagH.Text = "เลือกของใส่คอมโบ (" .. tostring(#ts) .. " ชิ้น — เลื่อนได้)"
+	for i, inf in ipairs(ts) do
+		local b, l = mkBtn(bagS, inf.n, UDim2.new(1, -8, 0, 36), UDim2.new(), Color3.fromRGB(28, 31, 40), Color3.fromRGB(160, 170, 195), 11, 9, 13)
+		b.LayoutOrder = i
+		addThumb(b, inf.i, 28, UDim2.new(0, 5, 0.5, -14), 14)
+		l.Size, l.Position, l.TextXAlignment = UDim2.new(1, -74, 1, -4), UDim2.new(0, 38, 0, 2), Enum.TextXAlignment.Left
+		local pt = Instance.new("TextLabel")
+		pt.Size, pt.Position, pt.BackgroundColor3, pt.BorderSizePixel, pt.Text, pt.TextColor3, pt.Font, pt.TextSize, pt.ZIndex = UDim2.new(0, 28, 0, 22), UDim2.new(1, -33, 0.5, -11), Color3.fromRGB(26, 56, 40), 0, "+ เพิ่ม", Color3.fromRGB(115, 235, 165), Enum.Font.GothamBold, 9, 14
+		pt.Parent = b
+		Instance.new("UICorner", pt).CornerRadius = UDim.new(0, 6)
+		b.Activated:Connect(function() table.insert(combos[ed].items, inf.n) save() upd() end)
+	end
+end
+
+upd = function()
+	local c = combos[ed]
+	for i, t in ipairs({ tb1, tb2, tb3 }) do
+		local s = t:FindFirstChildOfClass("UIStroke")
+		if s then s.Transparency = (ed == i) and 0.1 or 0.72 s.Thickness = (ed == i) and 1.8 or 1 end
+		t.BackgroundColor3 = (ed == i) and Color3.fromRGB(40, 43, 55) or Color3.fromRGB(24, 26, 34)
+	end
+	lkT.Text = lk and "ล็อกปุ่ม: เปิด" or "ล็อกปุ่ม: ปิด (ลากได้)"
+	lkB.BackgroundColor3 = lk and Color3.fromRGB(28, 30, 38) or Color3.fromRGB(22, 52, 36)
+	tmST.Text = "M" .. tostring(tmSl)
+	tmL.Text = string.format("%.1fs", tmInt)
+	tmT.Text = tmOn and "เวลา: เปิด" or "เวลา: ปิด"
+	tmB.BackgroundColor3 = tmOn and Color3.fromRGB(24, 58, 40) or Color3.fromRGB(28, 30, 38)
+	sLbl.Text = tostring(pSc) .. "%"
+	bsL.Text = "ปุ่ม: " .. tostring(bSc) .. "%"
+	shT.Text = "ทรง: " .. (SHAPE_LABELS[bSh] or "แคปซูล")
+	thT.Text = "สี: " .. th().name
+	trT.Text = "ใสปุ่ม: " .. tostring(bTr) .. "%"
+	ptT.Text = "ใสจอ: " .. tostring(pTr) .. "%"
+	fvT.Text = "FOV: " .. tostring(fov)
+	dlL.Text = string.format("%.2fs", c.delay)
+	selH.Text = "ลำดับ macro " .. tostring(ed) .. " (" .. tostring(#c.items) .. " ชิ้น)"
+	rebSel()
+end
+
+bindF(btn1, "m1", 148, 50, 14, function() runC(1, true) end, "m1")
+bindF(btn2, "m2", 148, 50, 14, function() runC(2, true) end, "m2")
+bindF(btn3, "m3", 148, 50, 14, function() runC(3, true) end, "m3")
+bindF(btnCfg, "cfg", 106, 42, 13, function()
+	local nx = not op
+	if nx then rebBag() upd() end
+	setOpen(nx)
+end)
+
+clsB.Activated:Connect(function() setOpen(false) end)
+sMin.Activated:Connect(function() setPSc(pSc - 10, false) save() end)
+sPls.Activated:Connect(function() setPSc(pSc + 10, false) save() end)
+lkB.Activated:Connect(function() lk = not lk save() upd() end)
+shB.Activated:Connect(function()
+	local c = 1
+	for i, s in ipairs(SHAPES) do if s == bSh then c = i break end end
+	bSh = SHAPES[(c % #SHAPES) + 1]
+	styleBtns() save() upd()
+end)
+thB.Activated:Connect(function() thI = (thI % #THEMES) + 1 styleBtns() stylePnl() save() upd() end)
+bsM.Activated:Connect(function() bSc = math.max(65, bSc - 10) styleBtns() save() upd() end)
+bsP.Activated:Connect(function() bSc = math.min(150, bSc + 10) styleBtns() save() upd() end)
+trB.Activated:Connect(function() bTr = (bTr + 15 > 95) and 0 or (bTr + 15) styleBtns() save() upd() end)
+ptB.Activated:Connect(function() pTr = (pTr + 15 > 95) and 0 or (pTr + 15) stylePnl() save() upd() end)
+fvB.Activated:Connect(function() setFov((fov + 10 > 120) and 50 or (fov + 10)) save() upd() end)
+tmB.Activated:Connect(function() tmOn = not tmOn upd() end)
+tmM.Activated:Connect(function() tmInt = math.max(0.10, math.floor((tmInt - 0.10) * 10 + 0.5) / 10) save() upd() end)
+tmP.Activated:Connect(function() tmInt = math.min(10.00, math.floor((tmInt + 0.10) * 10 + 0.5) / 10) save() upd() end)
+tmS.Activated:Connect(function() tmSl = (tmSl % 3) + 1 save() upd() end)
+tb1.Activated:Connect(function() ed = 1 upd() end)
+tb2.Activated:Connect(function() ed = 2 upd() end)
+tb3.Activated:Connect(function() ed = 3 upd() end)
+refB.Activated:Connect(function() rebBag() upd() end)
+dlM.Activated:Connect(function() combos[ed].delay = math.max(0, math.floor((combos[ed].delay - 0.01) * 100 + 0.5) / 100) save() upd() end)
+dlP.Activated:Connect(function() combos[ed].delay = math.min(1, math.floor((combos[ed].delay + 0.01) * 100 + 0.5) / 100) save() upd() end)
+dlZ.Activated:Connect(function() combos[ed].delay = 0 save() upd() end)
+clrB.Activated:Connect(function() combos[ed].items = {} save() upd() end)
+
+RunService.Heartbeat:Connect(styleBtns)
+setFov(fov)
+styleBtns()
+stylePnl()
+setPSc(pSc, true)
+upd()
